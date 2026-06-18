@@ -1,0 +1,391 @@
+================================================================================
+VISUAL GUIDE — me252_synthesis.java
+================================================================================
+
+WHAT THE PROGRAM DOES
+================================================================================
+
+INPUT: 4 or 5 precision points in 2D space
+  
+  Example:
+  ┌─────────────────────────────────┐
+  │  P1 (-60, 40)                   │
+  │  P2 (-20, 80)                   │
+  │  P3 (30, 70)                    │
+  │  P4 (60, 20)                    │
+  └─────────────────────────────────┘
+
+PROCESS: Generate C(n,2) mechanisms
+  
+  4 points → C(4,2) = 6 mechanisms
+  5 points → C(5,2) = 10 mechanisms
+
+OUTPUT: Optimized mechanisms with coupler curves
+  
+  ┌─────────────────────────────────┐
+  │  Mechanism 1: RMSE = 0.00001    │
+  │  Mechanism 2: RMSE = 0.00002    │
+  │  Mechanism 3: RMSE = 0.00003    │
+  │  ...                            │
+  └─────────────────────────────────┘
+
+================================================================================
+FOUR-BAR MECHANISM ANATOMY
+================================================================================
+
+                    A (crank endpoint)
+                   /|
+                  / |
+                 /  | coupler link (b)
+                /   |
+              O2 ---- B (coupler endpoint)
+              |       |
+              | crank | follower link (c)
+              | (a)   |
+              |       |
+              O4 -----+
+            ground (g)
+
+  O2 = Crank pivot (fixed)
+  O4 = Follower pivot (fixed)
+  A  = Crank endpoint (rotates around O2)
+  B  = Coupler endpoint (constrained by links)
+  P  = Coupler point (attached to coupler link, traces curve)
+
+  Links:
+    g = ground link (O2 to O4)
+    a = crank link (O2 to A)
+    b = coupler link (A to B)
+    c = follower link (B to O4)
+
+================================================================================
+COUPLER CURVE CONCEPT
+================================================================================
+
+As the crank rotates, the coupler point P traces a curve:
+
+  Crank angle θ = 0°        Crank angle θ = 90°       Crank angle θ = 180°
+  ┌──────────────┐          ┌──────────────┐          ┌──────────────┐
+  │              │          │              │          │              │
+  │    A         │          │              │          │              │
+  │   /|         │          │      A       │          │         A    │
+  │  / |         │          │     /|       │          │        /|    │
+  │ /  |         │          │    / |       │          │       / |    │
+  │O2--B         │          │   O2-B       │          │      O2-B    │
+  │    |         │          │    |         │          │       |      │
+  │    O4        │          │    O4        │          │       O4     │
+  │              │          │              │          │              │
+  └──────────────┘          └──────────────┘          └──────────────┘
+
+  The coupler point P traces a smooth curve (the coupler curve).
+  We want this curve to pass through the precision points.
+
+================================================================================
+OPTIMIZATION PIPELINE
+================================================================================
+
+Stage 1: SEEDING (Generate initial guesses)
+  ├─ Pair-biased seeds (place O2 on perpendicular bisector)
+  ├─ Burmester seeds (use classical theory)
+  └─ Random seeds (explore widely)
+
+Stage 2: SIMULATED ANNEALING (Escape local minima)
+  ├─ Mutate mechanism randomly
+  ├─ Accept worse solutions with decreasing probability
+  └─ Temperature: 40 → 1e-6 (1400-2600 iterations)
+
+Stage 3: NELDER-MEAD SIMPLEX (Derivative-free optimization)
+  ├─ Maintain simplex of candidate solutions
+  ├─ Reflect, expand, or contract based on function values
+  └─ 450 iterations
+
+Stage 4: GRADIENT DESCENT (Follow negative gradient)
+  ├─ Compute numerical gradients
+  ├─ Take steps proportional to gradient magnitude
+  └─ 120 iterations
+
+Stage 5: COORDINATE DESCENT (Optimize one parameter at a time)
+  ├─ For each parameter: try ±step sizes
+  ├─ Accept if cost decreases
+  └─ Multiple sweeps with decreasing step sizes
+
+Stage 6: NEWTON-RAPHSON (High-precision refinement)
+  ├─ Solve Jacobian-based linear system
+  ├─ Adaptive damping (Levenberg-Marquardt)
+  └─ 120-700 iterations
+
+Stage 7: PERMUTATION RESCUE (if needed)
+  ├─ Try all n! orderings of precision points
+  ├─ Polish top candidates
+  └─ Deep Newton refinement
+
+Stage 8: ULTRA-DEEP POLISH (Final refinement)
+  ├─ Coordinate Descent
+  ├─ Newton (700 iterations)
+  └─ Newton (420 iterations)
+
+================================================================================
+ALGORITHM COMPARISON
+================================================================================
+
+Algorithm          Speed    Accuracy   Robustness   Use Case
+─────────────────────────────────────────────────────────────
+Simulated Annealing  Slow     Medium     Excellent   Global search
+Nelder-Mead          Medium   Medium     Good        Derivative-free
+Gradient Descent     Fast     Medium     Fair        Local refinement
+Coordinate Descent   Medium   Medium     Good        Non-smooth regions
+Newton-Raphson       Very Fast High      Fair        Final polish
+
+Combined Pipeline: Combines strengths of all algorithms
+
+================================================================================
+EXECUTION FLOW
+================================================================================
+
+CONSOLE MODE:
+  ┌─────────────────────────────────────────────────────────┐
+  │ main("--console")                                       │
+  │   ↓                                                     │
+  │ Read n (4 or 5)                                        │
+  │   ↓                                                     │
+  │ Read n precision points                                │
+  │   ↓                                                     │
+  │ synthesizeAll(targets)                                 │
+  │   ├─ For each C(n,2) pair:                             │
+  │   │   └─ synthesizePair()                              │
+  │   │       ├─ Phase 1: Base solve                       │
+  │   │       ├─ Phase 2: Permutation rescue               │
+  │   │       ├─ Phase 3: Polish top candidates            │
+  │   │       ├─ Phase 4: Deep rescue                      │
+  │   │       └─ Phase 5: Ultra-deep polish                │
+  │   └─ Sort by RMSE                                      │
+  │   ↓                                                     │
+  │ Print results                                          │
+  │   ↓                                                     │
+  │ exportResults() → CSV files                            │
+  └─────────────────────────────────────────────────────────┘
+
+GUI MODE:
+  ┌─────────────────────────────────────────────────────────┐
+  │ main()                                                  │
+  │   ↓                                                     │
+  │ InteractiveApp()                                       │
+  │   ├─ Build UI panels                                   │
+  │   ├─ Start animation timer                             │
+  │   └─ Show window                                       │
+  │   ↓                                                     │
+  │ User clicks "SOLVE ALL"                                │
+  │   ↓                                                     │
+  │ runSolve()                                             │
+  │   ├─ Spawn SwingWorker thread                          │
+  │   ├─ Call synthesizeAll(userPoints)                    │
+  │   ├─ Update mechList with results                      │
+  │   └─ Display first mechanism                           │
+  │   ↓                                                     │
+  │ User selects mechanism                                 │
+  │   ↓                                                     │
+  │ rebuildDisplay()                                       │
+  │   ├─ Generate coupler curve                            │
+  │   ├─ Reset animation                                   │
+  │   └─ Repaint canvas                                    │
+  │   ↓                                                     │
+  │ Animation loop (every 16ms)                            │
+  │   ├─ tick()                                            │
+  │   │   ├─ Advance crank angle                           │
+  │   │   ├─ Compute pose                                  │
+  │   │   └─ Add to trail                                  │
+  │   └─ paintComponent()                                  │
+  │       ├─ Draw grid, curve, linkage                     │
+  │       └─ Display telemetry                             │
+  └─────────────────────────────────────────────────────────┘
+
+================================================================================
+KINEMATICS CALCULATION
+================================================================================
+
+Given: Mechanism (g, a, b, c, ux, uy, x0, y0, gamma) and crank angle θ
+
+Step 1: Compute crank endpoint in local frame
+  A = (a·cos(θ), a·sin(θ))
+
+Step 2: Compute follower pivot in local frame
+  O4 = (g, 0)
+
+Step 3: Solve loop closure (find B such that |A-B|=b and |B-O4|=c)
+  d = |O4 - A|
+  Check: |b-c| ≤ d ≤ b+c
+  Use circle-circle intersection → B1, B2
+
+Step 4: Select correct branch
+  If prevB is null: choose B with larger y
+  Else: choose B closer to prevB
+
+Step 5: Refine angles using Newton-Raphson
+  Solve: a·cos(θ) + b·cos(φ) = g + c·cos(ψ)
+         a·sin(θ) + b·sin(φ) = c·sin(ψ)
+
+Step 6: Compute coupler point in local frame
+  P = A + (ux·cos(φ) - uy·sin(φ), ux·sin(φ) + uy·cos(φ))
+
+Step 7: Transform to world frame
+  P_world = (x0, y0) + Rotation(γ) · P_local
+
+Result: Pose with A, B, P, φ, ψ
+
+================================================================================
+OBJECTIVE FUNCTION
+================================================================================
+
+Cost = (Position Error + Theta Penalty) / SCALE_NORM²
+
+Position Error = Σ |P_i - Target_i|²
+  Measures how far fitted positions are from targets
+
+Theta Penalty = Σ (Δθ_i - mean_Δθ)² + 1000·Σ max(0, MIN_THETA_GAP - Δθ_i)²
+  Encourages uniform crank angle spacing
+  Prevents angles from bunching
+
+SCALE_NORM = diagonal of bounding box of targets
+  Makes cost independent of problem size
+
+Lower cost = Better mechanism
+
+================================================================================
+GUI LAYOUT
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Four-Bar Coupler Synthesis — ME252 | C(n,2) Multi-Mechanism            │
+├──────────────┬──────────────────────────────────────┬──────────────────┤
+│              │                                      │                  │
+│ LEFT PANEL   │         DRAW CANVAS                  │  RIGHT PANEL     │
+│              │                                      │                  │
+│ • Mode       │  ┌──────────────────────────────┐   │ • Tuning         │
+│   - 4-point  │  │                              │   │   - g, a, b, c   │
+│   - 5-point  │  │   Coupler Curve              │   │   - x0, y0       │
+│              │  │   (gradient colored)         │   │   - gamma        │
+│ • Points     │  │                              │   │                  │
+│   - Click    │  │   Linkage                    │   │ • Coupler Offset │
+│   - Right    │  │   (neon glowing)             │   │   - ux, uy       │
+│   - Clear    │  │                              │   │                  │
+│              │  │   Coupler Point              │   │ • Display        │
+│ • Solve      │  │   (glowing dot)              │   │   - Trail        │
+│   - SOLVE    │  │                              │   │   - Triangle     │
+│   - Progress │  │   Precision Points           │   │   - Velocity     │
+│              │  │   (colored circles)          │   │   - Errors       │
+│ • Mechanisms │  │                              │   │                  │
+│   - List     │  │   Grid & Axes                │   │ • Status         │
+│   - Select   │  │                              │   │   - RMSE         │
+│              │  └──────────────────────────────┘   │   - Export       │
+│ • Animation  │                                      │                  │
+│   - Play     │                                      │                  │
+│   - Speed    │                                      │                  │
+│              │                                      │                  │
+└──────────────┴──────────────────────────────────────┴──────────────────┘
+
+================================================================================
+DATA FLOW
+================================================================================
+
+Precision Points
+  ↓
+computeNorm() → SCALE_NORM
+  ↓
+synthesizeAll()
+  ├─ For each C(n,2) pair:
+  │   ├─ synthesizePair()
+  │   │   ├─ synthesizeSingleOrder() [multiple times]
+  │   │   │   ├─ burmesterSeeds()
+  │   │   │   ├─ randomGuess()
+  │   │   │   ├─ pairSeedGuess()
+  │   │   │   ├─ Simulated Annealing
+  │   │   │   ├─ Nelder-Mead
+  │   │   │   ├─ Gradient Descent
+  │   │   │   ├─ Coordinate Descent
+  │   │   │   ├─ Newton-Raphson
+  │   │   │   └─ fitCouplerLS()
+  │   │   ├─ Permutation Rescue [if needed]
+  │   │   └─ Ultra-Deep Polish
+  │   └─ buildResult()
+  │       ├─ generateCurve()
+  │       ├─ solveTargetPoses()
+  │       └─ Compute RMSE, maxErr
+  └─ Sort by RMSE
+  ↓
+SynthResult[] (sorted by quality)
+  ↓
+Display / Export
+
+================================================================================
+PERFORMANCE TIMELINE
+================================================================================
+
+4-Point Synthesis (6 mechanisms):
+  ├─ Mechanism 1: 20-30 sec
+  ├─ Mechanism 2: 20-30 sec
+  ├─ Mechanism 3: 20-30 sec
+  ├─ Mechanism 4: 20-30 sec
+  ├─ Mechanism 5: 20-30 sec
+  ├─ Mechanism 6: 20-30 sec
+  └─ Total: 2-3 minutes
+
+5-Point Synthesis (10 mechanisms):
+  ├─ Mechanism 1: 60-90 sec
+  ├─ Mechanism 2: 60-90 sec
+  ├─ ...
+  ├─ Mechanism 10: 60-90 sec
+  └─ Total: 10-15 minutes
+
+Bottleneck: Newton-Raphson Jacobian computation
+
+================================================================================
+ERROR INTERPRETATION
+================================================================================
+
+RMSE (Root Mean Square Error):
+  RMSE = sqrt(Σ error_i² / n)
+
+  RMSE < 0.001  → Excellent (machine precision)
+  RMSE < 0.01   → Good (practical accuracy)
+  RMSE < 0.1    → Acceptable (rough fit)
+  RMSE > 0.1    → Poor (bad fit)
+
+maxErr (Maximum Error):
+  maxErr = max(error_i)
+
+  Should be similar to RMSE
+  If much larger: one point is an outlier
+
+Example:
+  Mechanism 1: RMSE = 0.00001, maxErr = 0.00002 ✓ Excellent
+  Mechanism 2: RMSE = 0.001,   maxErr = 0.002   ✓ Good
+  Mechanism 3: RMSE = 0.01,    maxErr = 0.05    ✓ Acceptable
+  Mechanism 4: RMSE = 0.1,     maxErr = 0.2     ✗ Poor
+
+================================================================================
+COMMON ISSUES & SOLUTIONS
+================================================================================
+
+Issue: No mechanisms found
+  Cause: Precision points incompatible with four-bar kinematics
+  Solution: Try different points; check if they form reasonable curve
+
+Issue: High RMSE (> 0.1)
+  Cause: Precision points too difficult to fit
+  Solution: Increase Newton iterations; try permutation rescue
+
+Issue: Animation drifts from curve
+  Cause: Bug in kinematics or curve generation
+  Solution: Report as bug; check branch continuity
+
+Issue: Program crashes
+  Cause: Invalid parameters (NaN, Inf, negative lengths)
+  Solution: Check input points; try different values
+
+Issue: Very slow (> 5 min)
+  Cause: 5-point synthesis or many restarts
+  Solution: Normal for 5-point; reduce iterations if needed
+
+================================================================================
+END OF VISUAL GUIDE
+================================================================================
